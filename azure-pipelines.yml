@@ -1,0 +1,80 @@
+trigger:
+  branches:
+    include:
+      - master
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  APP_NAME: 'node-express-cicd'
+  DEPLOY_PORT: '3000'
+
+stages:
+- stage: BuildAndTest
+  displayName: 'CI / CD Pipeline'
+  jobs:
+  - job: PipelineJob
+    displayName: 'Ejecución del Pipeline'
+    steps:
+
+    # Equivalente a tools { nodejs 'NodeJS-20' }
+    - task: NodeTool@0
+      inputs:
+        versionSpec: '20.x'
+      displayName: '0. Configurar Node.js 20'
+
+    # Stage 1: Checkout (Azure lo hace automático, agregamos los checks de versión)
+    - script: |
+        echo "Obteniendo código fuente..."
+        node -v
+        npm -v
+      displayName: '1. Checkout / Verificar Entorno'
+
+    # Stage 2: Instalar Dependencias
+    - script: |
+        echo "Instalando paquetes de node_modules..."
+        npm install
+      displayName: '2. Instalar Dependencias'
+
+    # Stage 3: Pruebas Unitarias
+    - script: |
+        echo "Ejecutando suite de pruebas automatizadas con Jest..."
+        npm test
+      displayName: '3. Pruebas Unitarias'
+
+    # Stage 4: Empaquetado y Publicación de Artefacto
+    - script: |
+        echo "Empaquetando la aplicación para producción..."
+        tar -czvf $(Build.ArtifactStagingDirectory)/app-build.tar.gz server.js package.json node_modules/
+      displayName: '4. Empaquetado de Artefacto'
+
+    # Equivalente a archiveArtifacts
+    - task: PublishBuildArtifacts@1
+      inputs:
+        PathtoPublish: '$(Build.ArtifactStagingDirectory)/app-build.tar.gz'
+        ArtifactName: 'drop'
+        publishLocation: 'Container'
+      displayName: '4.1 Publicar Artefacto en Azure'
+
+    # Stage 5: Despliegue Real en el agente
+    - script: |
+        echo "Iniciando servidor Node.js en segundo plano..."
+        pkill -f "node server.js" || true
+        nohup npm start > app.log 2>&1 &
+        sleep 3
+        curl -f http://localhost:$(DEPLOY_PORT)/ || exit 1
+      displayName: '5. Despliegue Real'
+
+    # Equivalente al bloque post (always / success / failure)
+    - script: echo "Finalizando ejecución del pipeline..."
+      condition: always()
+      displayName: 'Post: Finalizando'
+
+    - script: echo "¡El Pipeline finalizó con ÉXITO! La aplicación está corriendo en http://localhost:$(DEPLOY_PORT)"
+      condition: succeeded()
+      displayName: 'Post: Éxito'
+
+    - script: echo "¡El Pipeline FALLÓ! Revisa la salida de la consola."
+      condition: failed()
+      displayName: 'Post: Fallo'
