@@ -39,17 +39,17 @@ pipeline {
             }
         }
 
-        stage('5. Despliegue Real') {
-            steps {
-                echo 'Iniciando servidor Node.js en segundo plano...'
-                // Detiene cualquier instancia previa en el puerto si estuviera corriendo
-                sh 'pkill -f "node server.js" || true'
-                // Inicia el proceso en segundo plano para que el pipeline no se bloquee
-                sh 'nohup npm start > app.log 2>&1 &'
-                sh 'sleep 3'
-                sh "curl -f http://localhost:${DEPLOY_PORT}/ || exit 1"
-            }
-        }
+stage('5. Despliegue Real') {
+    steps {
+        echo 'Iniciando servidor Node.js en segundo plano...'
+        sh '''
+            pkill -f "node server.js" || true
+            JENKINS_NODE_COOKIE=dontKillMe nohup npm start > app.log 2>&1 &
+            sleep 3
+            curl -f http://localhost:3000/ || exit 1
+        '''
+    }
+}
     }
 
     post {
